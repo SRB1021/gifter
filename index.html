@@ -49,6 +49,9 @@ textarea{min-height:110px;resize:vertical}
 .conf{position:absolute;top:-20px;font-size:20px;animation:fall 2.2s linear forwards}
 @keyframes fall{to{transform:translateY(520px) rotate(360deg);opacity:.2}}
 .hidden{display:none}
+.pic{display:block;width:100%;max-height:260px;object-fit:cover;border-radius:12px;margin:14px 0 0;border:3px solid rgba(255,255,255,.85)}
+.file{padding:8px}
+.link{background:none;border:0;color:var(--a);cursor:pointer;font:inherit;font-size:13px;padding:6px 0}
 </style>
 </head>
 <body>
@@ -68,6 +71,9 @@ textarea{min-height:110px;resize:vertical}
     <label>Gift voucher</label>
     <div class="row" id="vs"></div>
     <div id="custom" class="hidden"><label for="cv">Your voucher</label><input id="cv" placeholder="Dinner at my place" maxlength="60"></div>
+    <label for="pic">Add a picture (optional)</label>
+    <input id="pic" class="file" type="file" accept="image/*">
+    <button type="button" id="rmpic" class="link hidden">Remove picture</button>
     <label for="msg">Your note</label>
     <textarea id="msg" maxlength="600" placeholder="Write something kind…"></textarea>
   </div>
@@ -100,7 +106,8 @@ textarea{min-height:110px;resize:vertical}
 const OCC=[["🎂","Happy birthday"],["🎄","Happy holidays"],["💖","Thinking of you"],["🎉","Congratulations"],["🙏","Thank you"]];
 const COLS=["#e8465f","#7b5cf0","#1e9e8a","#f08a24","#2b6cb0"];
 const VS=["☕ A coffee on me","🍽️ Dinner on me","🎬 Movie night","💵 An amount","✨ Something custom"];
-const S={occ:0,col:0,v:0};
+const S={occ:0,col:0,v:0,img:""};
+const IMG_RE=/^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/;
 const $=id=>document.getElementById(id);
 const esc=s=>s.replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 
@@ -121,20 +128,36 @@ function giftHTML(g,note){
   return `<div class="gift" style="background:linear-gradient(135deg,${g.c},${g.c}cc)">
     <div class="emoji">${g.e}</div><h2>${esc(g.o)}</h2>
     <div class="to">${g.t?"For "+esc(g.t):""}${g.f?" · from "+esc(g.f):""}</div>
+    ${g.i&&IMG_RE.test(g.i)?`<img class="pic" alt="" src="${g.i}">`:""}
     <div class="note">${note}</div>
     <div class="voucher">GIFT VOUCHER<b>${esc(g.v)}</b></div></div>`;
 }
-function cur(){return{e:OCC[S.occ][0],o:OCC[S.occ][1],c:COLS[S.col],t:$("to").value.trim(),f:$("from").value.trim(),v:voucherText(),m:$("msg").value}}
+function cur(){return{e:OCC[S.occ][0],o:OCC[S.occ][1],c:COLS[S.col],t:$("to").value.trim(),f:$("from").value.trim(),v:voucherText(),m:$("msg").value,i:S.img}}
 function render(){
   chips($("occ"),OCC,"occ",x=>x[0]+" "+x[1]);
   chips($("cols"),COLS,"col");
   chips($("vs"),VS,"v",x=>x);
   $("custom").classList.toggle("hidden",S.v<3);
+  $("rmpic").classList.toggle("hidden",!S.img);
   $("cv").placeholder=S.v===3?"$25":"Dinner at my place";
   const g=cur();
   $("prev").innerHTML=giftHTML(g,esc(g.m)||"<span style='color:#aaa'>Your note will appear here…</span>");
 }
 ["to","from","msg","cv"].forEach(i=>$(i).addEventListener("input",render));
+
+$("pic").onchange=e=>{
+  const f=e.target.files[0];if(!f)return;
+  const im=new Image(),u=URL.createObjectURL(f);
+  im.onload=()=>{
+    const M=320,k=Math.min(1,M/Math.max(im.width,im.height));
+    const c=document.createElement("canvas");c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);
+    c.getContext("2d").drawImage(im,0,0,c.width,c.height);
+    S.img=c.toDataURL("image/jpeg",.7);URL.revokeObjectURL(u);render();
+  };
+  im.onerror=()=>{URL.revokeObjectURL(u);S.img="";e.target.value="";alert("Sorry, that file couldn't be read as a picture.")};
+  im.src=u;
+};
+$("rmpic").onclick=()=>{S.img="";$("pic").value="";render()};
 
 const enc=o=>{const b=new TextEncoder().encode(JSON.stringify(o));let s="";b.forEach(x=>s+=String.fromCharCode(x));return "GIFT-"+btoa(s)};
 const dec=t=>{t=t.trim().replace(/\s+/g,"");if(!t.startsWith("GIFT-"))throw 0;const s=atob(t.slice(5));const b=Uint8Array.from(s,c=>c.charCodeAt(0));const o=JSON.parse(new TextDecoder().decode(b));if(!o||!o.e||!o.c)throw 0;return o};
