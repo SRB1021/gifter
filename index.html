@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Giftbox – send a digital gift</title>
+<meta name="claude:search" content="A small gift-sending app. You write a personal note, pick a theme and a gift voucher (like a coffee, dinner or a custom amount), then copy a gift code to send to someone. They paste the code to unwrap the gift with a short animation. Looks like a warm, colourful greeting-card or e-gift-card maker.">
+<style>
+:root{--bg:#fff7f0;--ink:#2b2230;--mut:#7a6d80;--card:#fff;--line:#eadfd6;--a:#e8465f;--b:#f6a04d}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,Segoe UI,sans-serif;background:var(--bg);color:var(--ink);min-height:100vh}
+main{max-width:960px;margin:0 auto;padding:24px 16px 48px}
+h1{margin:0 0 4px;font-size:28px}
+.sub{color:var(--mut);margin:0 0 20px}
+.tabs{display:flex;gap:8px;margin-bottom:20px}
+.tabs button{border:1px solid var(--line);background:#fff;padding:10px 18px;border-radius:999px;font-size:15px;cursor:pointer;color:var(--ink)}
+.tabs button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+@media(max-width:760px){.grid{grid-template-columns:1fr}}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px}
+label{display:block;font-size:13px;font-weight:600;margin:14px 0 6px}
+label:first-child{margin-top:0}
+input,textarea,select{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;font:inherit;background:#fff;color:var(--ink)}
+textarea{min-height:110px;resize:vertical}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+.chip{border:1px solid var(--line);background:#fff;border-radius:12px;padding:8px 12px;cursor:pointer;font-size:14px;color:var(--ink)}
+.chip.on{border-color:var(--a);background:#fff0f2;font-weight:600}
+.swatch{width:36px;height:36px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 1px var(--line);cursor:pointer;padding:0}
+.swatch.on{box-shadow:0 0 0 2px var(--ink)}
+.btn{background:var(--a);color:#fff;border:0;border-radius:12px;padding:12px 18px;font:inherit;font-weight:600;cursor:pointer;margin-top:16px}
+.btn.alt{background:var(--ink)}
+.btn:disabled{opacity:.5;cursor:default}
+.gift{border-radius:18px;padding:26px 22px;color:#fff;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.15);position:relative;overflow:hidden}
+.gift .emoji{font-size:54px}
+.gift h2{margin:6px 0 2px;font-size:22px}
+.gift .to{opacity:.9;font-size:14px}
+.note{background:rgba(255,255,255,.95);color:var(--ink);border-radius:12px;padding:14px;margin:16px 0;text-align:left;white-space:pre-wrap;line-height:1.45;min-height:50px}
+.voucher{background:rgba(0,0,0,.22);border:2px dashed rgba(255,255,255,.7);border-radius:12px;padding:12px}
+.voucher b{font-size:26px;display:block}
+.code{font-family:ui-monospace,monospace;font-size:12px;word-break:break-all;background:#f6efe9;border-radius:10px;padding:10px;margin-top:12px;max-height:110px;overflow:auto}
+.hint{font-size:12px;color:var(--mut);margin-top:10px;line-height:1.4}
+.wrap{text-align:center;padding:30px 10px}
+.box{font-size:110px;cursor:pointer;display:inline-block;transition:transform .2s}
+.box:hover{transform:scale(1.08) rotate(-3deg)}
+.box.shake{animation:sh .5s}
+@keyframes sh{25%{transform:rotate(-10deg)}75%{transform:rotate(10deg)}}
+.pop{animation:pop .6s ease-out}
+@keyframes pop{from{transform:scale(.6);opacity:0}to{transform:scale(1);opacity:1}}
+.conf{position:absolute;top:-20px;font-size:20px;animation:fall 2.2s linear forwards}
+@keyframes fall{to{transform:translateY(520px) rotate(360deg);opacity:.2}}
+.hidden{display:none}
+</style>
+</head>
+<body>
+<main>
+<h1>🎁 Giftbox</h1>
+<p class="sub">Wrap a note and a gift voucher, then send it to someone special.</p>
+<div class="tabs"><button id="t-send" class="on">Send a gift</button><button id="t-open">Open a gift</button></div>
+
+<section id="send" class="grid">
+  <div class="panel">
+    <label for="to">To</label><input id="to" placeholder="Sam" maxlength="40">
+    <label for="from">From</label><input id="from" placeholder="Alex" maxlength="40">
+    <label>Occasion</label>
+    <div class="row" id="occ"></div>
+    <label>Colour</label>
+    <div class="row" id="cols"></div>
+    <label>Gift voucher</label>
+    <div class="row" id="vs"></div>
+    <div id="custom" class="hidden"><label for="cv">Your voucher</label><input id="cv" placeholder="Dinner at my place" maxlength="60"></div>
+    <label for="msg">Your note</label>
+    <textarea id="msg" maxlength="600" placeholder="Write something kind…"></textarea>
+  </div>
+  <div>
+    <div id="prev"></div>
+    <div class="panel" style="margin-top:16px">
+      <button class="btn" id="mk">Wrap &amp; get gift code</button>
+      <div id="out" class="hidden">
+        <div class="code" id="code"></div>
+        <button class="btn alt" id="cp">Copy code</button>
+        <p class="hint">Send this code by text, email or chat. They paste it under “Open a gift”. The voucher is a personal promise from you, not real money. Pay or hand over the actual gift yourself.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="open" class="hidden">
+  <div class="panel" id="paste">
+    <label for="in">Paste your gift code</label>
+    <textarea id="in" placeholder="Paste the code here"></textarea>
+    <button class="btn" id="go">Open gift</button>
+    <p class="hint" id="err"></p>
+  </div>
+  <div id="unwrap" class="wrap hidden"><div class="box" id="box">🎁</div><p>Tap the box to open it</p></div>
+  <div id="reveal" class="hidden" style="max-width:420px;margin:0 auto"></div>
+</section>
+</main>
+
+<script>
+const OCC=[["🎂","Happy birthday"],["🎄","Happy holidays"],["💖","Thinking of you"],["🎉","Congratulations"],["🙏","Thank you"]];
+const COLS=["#e8465f","#7b5cf0","#1e9e8a","#f08a24","#2b6cb0"];
+const VS=["☕ A coffee on me","🍽️ Dinner on me","🎬 Movie night","💵 An amount","✨ Something custom"];
+const S={occ:0,col:0,v:0};
+const $=id=>document.getElementById(id);
+const esc=s=>s.replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+function chips(el,arr,key,fmt){
+  el.innerHTML="";
+  arr.forEach((x,i)=>{const b=document.createElement("button");b.type="button";
+    if(key==="col"){b.className="swatch"+(S.col===i?" on":"");b.style.background=x;b.setAttribute("aria-label","colour "+(i+1))}
+    else{b.className="chip"+(S[key]===i?" on":"");b.textContent=fmt(x)}
+    b.onclick=()=>{S[key]=i;render()};el.appendChild(b)});
+}
+function voucherText(){
+  const v=S.v,c=$("cv").value.trim();
+  if(v===3) return c?("An amount: "+c):"A little something";
+  if(v===4) return c||"A surprise";
+  return VS[v].slice(3);
+}
+function giftHTML(g,note){
+  return `<div class="gift" style="background:linear-gradient(135deg,${g.c},${g.c}cc)">
+    <div class="emoji">${g.e}</div><h2>${esc(g.o)}</h2>
+    <div class="to">${g.t?"For "+esc(g.t):""}${g.f?" · from "+esc(g.f):""}</div>
+    <div class="note">${note}</div>
+    <div class="voucher">GIFT VOUCHER<b>${esc(g.v)}</b></div></div>`;
+}
+function cur(){return{e:OCC[S.occ][0],o:OCC[S.occ][1],c:COLS[S.col],t:$("to").value.trim(),f:$("from").value.trim(),v:voucherText(),m:$("msg").value}}
+function render(){
+  chips($("occ"),OCC,"occ",x=>x[0]+" "+x[1]);
+  chips($("cols"),COLS,"col");
+  chips($("vs"),VS,"v",x=>x);
+  $("custom").classList.toggle("hidden",S.v<3);
+  $("cv").placeholder=S.v===3?"$25":"Dinner at my place";
+  const g=cur();
+  $("prev").innerHTML=giftHTML(g,esc(g.m)||"<span style='color:#aaa'>Your note will appear here…</span>");
+}
+["to","from","msg","cv"].forEach(i=>$(i).addEventListener("input",render));
+
+const enc=o=>{const b=new TextEncoder().encode(JSON.stringify(o));let s="";b.forEach(x=>s+=String.fromCharCode(x));return "GIFT-"+btoa(s)};
+const dec=t=>{t=t.trim().replace(/\s+/g,"");if(!t.startsWith("GIFT-"))throw 0;const s=atob(t.slice(5));const b=Uint8Array.from(s,c=>c.charCodeAt(0));const o=JSON.parse(new TextDecoder().decode(b));if(!o||!o.e||!o.c)throw 0;return o};
+
+$("mk").onclick=()=>{$("code").textContent=enc(cur());$("out").classList.remove("hidden");$("cp").textContent="Copy code"};
+$("cp").onclick=async()=>{try{await navigator.clipboard.writeText($("code").textContent);$("cp").textContent="Copied ✓"}catch(e){$("cp").textContent="Select the code above and copy it";const r=document.createRange();r.selectNodeContents($("code"));const s=getSelection();s.removeAllRanges();s.addRange(r)}};
+
+function tab(t){
+  $("send").classList.toggle("hidden",t!=="send");$("open").classList.toggle("hidden",t!=="open");
+  $("t-send").classList.toggle("on",t==="send");$("t-open").classList.toggle("on",t==="open");
+}
+$("t-send").onclick=()=>tab("send");$("t-open").onclick=()=>tab("open");
+
+let opened=null;
+$("go").onclick=()=>{
+  try{opened=dec($("in").value);$("err").textContent="";
+    $("paste").classList.add("hidden");$("unwrap").classList.remove("hidden");$("reveal").classList.add("hidden");$("box").classList.remove("shake")}
+  catch(e){$("err").textContent="That doesn't look like a gift code. Check you copied all of it."}
+};
+$("box").onclick=()=>{
+  const b=$("box");b.classList.add("shake");
+  setTimeout(()=>{
+    $("unwrap").classList.add("hidden");
+    const r=$("reveal");r.classList.remove("hidden");
+    r.innerHTML=giftHTML(opened,esc(opened.m||"")||"🎁")+'<button class="btn alt" id="again">Open another</button>';
+    r.firstElementChild.classList.add("pop");
+    const g=r.firstElementChild;
+    for(let i=0;i<30;i++){const c=document.createElement("span");c.className="conf";c.textContent=["🎉","✨","🎊","💖"][i%4];c.style.left=Math.random()*100+"%";c.style.animationDelay=Math.random()*.8+"s";g.appendChild(c)}
+    $("again").onclick=()=>{r.classList.add("hidden");$("paste").classList.remove("hidden");$("in").value=""};
+  },550);
+};
+render();
+</script>
+</body>
+</html>
