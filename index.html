@@ -74,14 +74,14 @@ textarea{min-height:110px;resize:vertical}
     <label for="to">To</label><input id="to" placeholder="Sam" maxlength="40">
     <label for="from">From</label><input id="from" placeholder="Alex" maxlength="40">
     <label>Occasion</label>
-    <div class="row" id="occ"></div>
+    <select id="occ"></select>
     <label>Colour</label>
     <div class="wheelrow">
       <div id="wheel" aria-label="Colour wheel: tap or drag to choose a colour"><div id="knob"></div></div>
       <div><div id="chosen"></div><label for="lt" style="margin-top:0">Lighter / darker</label><input id="lt" type="range" min="25" max="60" value="50" style="width:150px"></div>
     </div>
     <label>Gift voucher</label>
-    <div class="row" id="vs"></div>
+    <select id="vs"></select>
     <div id="custom" class="hidden"><label for="cv">Your voucher</label><input id="cv" placeholder="Dinner at my place" maxlength="60"></div>
     <label for="pic">Photo (optional)</label>
     <input id="pic" type="file" accept="image/*">
@@ -171,9 +171,7 @@ function giftHTML(g,note){
 }
 function cur(){return{e:OCC[S.occ][0],o:OCC[S.occ][1],c:colour(),t:$("to").value.trim(),f:$("from").value.trim(),v:voucherText(),m:$("msg").value,p:S.p,k:cardData()}}
 function render(){
-  chips($("occ"),OCC,"occ",x=>x[0]+" "+x[1]);
   $("chosen").style.background=colour();$("knob").style.left=(65+43*Math.sin(S.hue*Math.PI/180))+"px";$("knob").style.top=(65-43*Math.cos(S.hue*Math.PI/180))+"px";
-  chips($("vs"),VS,"v",x=>x);
   $("custom").classList.toggle("hidden",S.v<AMT);
   $("cv").placeholder=S.v===AMT?"$25":"Dinner at my place";
   const g=cur();
@@ -225,6 +223,10 @@ $("box").onclick=()=>{
     $("again").onclick=()=>{r.classList.add("hidden");$("paste").classList.remove("hidden");$("in").value=""};
   },550);
 };
+OCC.forEach((x,i)=>$("occ").add(new Option(x[0]+" "+x[1],i)));
+VS.forEach((x,i)=>$("vs").add(new Option(x,i)));
+$("occ").onchange=e=>{S.occ=+e.target.value;render()};
+$("vs").onchange=e=>{S.v=+e.target.value;render()};
 const wheel=$("wheel");
 function pick(e){const q=wheel.getBoundingClientRect(),x=e.clientX-q.left-q.width/2,y=e.clientY-q.top-q.height/2;S.hue=Math.round((Math.atan2(x,-y)*180/Math.PI+360)%360);render()}
 let drag=false;
