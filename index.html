@@ -83,7 +83,7 @@ textarea{min-height:110px;resize:vertical}
       <label for="pamt">Amount (USD, $1 to $1000)</label><input id="pamt" type="number" min="1" max="1000" step="0.01" placeholder="25">
       <button type="button" class="btn" id="paynow">Pay securely with Stripe</button>
       <p class="hint" id="paid"></p>
-      <p class="hint">Checkout runs on Stripe, so Giftbox never sees your card. The money goes to this site's Stripe account, so whoever runs it has to pass it on to your friend. After paying you come back here and the gift shows “Paid ✓”.</p>
+      <p class="hint">Checkout runs on Stripe, so Giftbox never sees your card. The money is held by Stripe until your friend opens the gift and taps “Claim”, then signs up with Stripe so it can be paid to them. Each payment works for one gift and can be collected once.</p>
     </div>
     <div class="money">
       <label for="svc" style="margin-top:0">💵 Send money (optional)</label>
@@ -119,6 +119,7 @@ textarea{min-height:110px;resize:vertical}
   </div>
   <div id="unwrap" class="wrap hidden"><div class="box" id="box">🎁</div><p>Tap the box to open it</p></div>
   <div id="reveal" class="hidden" style="max-width:420px;margin:0 auto"></div>
+  <p id="claimmsg" class="hint" style="text-align:center"></p>
 </section>
 </main>
 
@@ -126,7 +127,7 @@ textarea{min-height:110px;resize:vertical}
 const OCC=[["🎂","Happy birthday"],["🎄","Happy holidays"],["💖","Thinking of you"],["🎉","Congratulations"],["🙏","Thank you"]];
 const COLS=["#e8465f","#7b5cf0","#1e9e8a","#f08a24","#2b6cb0"];
 const VS=["☕ A coffee on me","🍽️ Dinner on me","🎬 Movie night","💵 An amount","✨ Something custom"];
-const S={occ:0,col:0,v:0,p:"",ps:"",pa:0};
+const S={occ:0,col:0,v:0,p:"",ps:"",pa:0,gid:""};
 const $=id=>document.getElementById(id);
 const esc=s=>s.replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 
@@ -161,9 +162,9 @@ function giftHTML(g,note){
     <div class="emoji">${g.e}</div><h2>${esc(g.o)}</h2>${g.p&&/^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(g.p)?`<img class="pic" alt="Gift photo" src="${g.p}">`:""}
     <div class="to">${g.t?"For "+esc(g.t):""}${g.f?" · from "+esc(g.f):""}</div>
     <div class="note">${note}</div>
-    <div class="voucher">GIFT VOUCHER<b>${esc(g.v)}</b></div>${g.ps?`<div class="voucher" style="margin-top:10px">PAID IN GIFTBOX<b>$${Number(g.pa).toFixed(2)}</b><span class="ver" data-id="${esc(String(g.ps))}">checking payment…</span></div>`:""}${moneyOK(g.s)?`<div class="voucher" style="margin-top:10px">MONEY GIFT<b>$${Number(g.s.a).toFixed(2)}</b>${g.s.v[0]==="g"?"bought as":"sent via"} ${SVC[g.s.v]}</div>`:""}</div>`;
+    <div class="voucher">GIFT VOUCHER<b>${esc(g.v)}</b></div>${g.ps?`<div class="voucher" style="margin-top:10px">PAID IN GIFTBOX<b>$${Number(g.pa).toFixed(2)}</b><span class="ver" data-id="${esc(String(g.ps))}" data-gid="${esc(String(g.gid||""))}">checking payment…</span></div>`:""}${moneyOK(g.s)?`<div class="voucher" style="margin-top:10px">MONEY GIFT<b>$${Number(g.s.a).toFixed(2)}</b>${g.s.v[0]==="g"?"bought as":"sent via"} ${SVC[g.s.v]}</div>`:""}</div>`;
 }
-function cur(){return{e:OCC[S.occ][0],o:OCC[S.occ][1],c:COLS[S.col],t:$("to").value.trim(),f:$("from").value.trim(),v:voucherText(),m:$("msg").value,p:S.p,ps:S.ps,pa:S.pa,s:($('mention').checked&&moneyLink())?{v:$('svc').value,a:parseFloat($('amt').value).toFixed(2)}:null}}
+function cur(){return{e:OCC[S.occ][0],o:OCC[S.occ][1],c:COLS[S.col],t:$("to").value.trim(),f:$("from").value.trim(),v:voucherText(),m:$("msg").value,p:S.p,ps:S.ps,pa:S.pa,gid:S.gid,s:($('mention').checked&&moneyLink())?{v:$('svc').value,a:parseFloat($('amt').value).toFixed(2)}:null}}
 function render(){
   chips($("occ"),OCC,"occ",x=>x[0]+" "+x[1]);
   chips($("cols"),COLS,"col");
@@ -224,8 +225,20 @@ $("box").onclick=()=>{
 };
 function verifyAll(root){
   root.querySelectorAll(".ver").forEach(el=>{
-    fetch("/api/verify?id="+encodeURIComponent(el.dataset.id)).then(r=>r.json()).then(d=>{el.textContent=d.paid?"✓ payment verified":"⚠ couldn't verify this payment"}).catch(()=>{el.textContent="⚠ couldn't verify this payment"});
+    const bad=()=>{el.textContent="⚠ couldn't verify this payment"};
+    fetch("/api/verify?id="+encodeURIComponent(el.dataset.id)+"&gid="+encodeURIComponent(el.dataset.gid)).then(r=>r.json()).then(d=>{
+      if(!d.paid)return bad();
+      el.textContent=d.collected?"✓ verified · already collected":"✓ payment verified";
+      if(!d.collected){const b=document.createElement("button");b.className="btn alt";b.textContent="Claim $"+Number(d.amount).toFixed(2)+" into my account";b.onclick=()=>startClaim(el.dataset.id,el.dataset.gid);el.parentNode.appendChild(b)}
+    }).catch(bad);
   });
+}
+async function startClaim(id,gid,acct){
+  try{sessionStorage.setItem("gbc",JSON.stringify({code:$("in").value,id,gid}))}catch(e){}
+  $("claimmsg").textContent="Opening Stripe sign-up…";
+  try{const r=await fetch("/api/onboard",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id,gid,acct})});
+    const d=await r.json();if(!d.url)throw new Error(d.error);location.href=d.url}
+  catch(e){$("claimmsg").textContent=e.message||"Couldn't start sign-up."}
 }
 const DRAFT=["to","from","msg","cv"];
 $("paynow").onclick=async()=>{
@@ -239,12 +252,29 @@ $("paynow").onclick=async()=>{
 };
 (async function(){
   try{const c=await (await fetch("/api/config")).json();if(c.payments)$("payin").classList.remove("hidden")}catch(e){}
-  const id=new URLSearchParams(location.search).get("paid");
+  const q=new URLSearchParams(location.search);
+  if(q.get("claim")){
+    history.replaceState(null,"",location.pathname);
+    let d;try{d=JSON.parse(sessionStorage.getItem("gbc")||"null")}catch(e){}
+    if(!d){tab("open");$("claimmsg").textContent="Paste your gift code again, then tap Claim.";return}
+    tab("open");$("in").value=d.code;$("go").click();$("box").click();
+    $("claimmsg").textContent="Paying out to your account…";
+    try{const r=await (await fetch("/api/payout",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:d.id,gid:d.gid,acct:q.get("acct")})})).json();
+      if(r.ok){$("claimmsg").textContent="🎉 $"+r.amount.toFixed(2)+" is on its way to your Stripe account.";try{sessionStorage.removeItem("gbc")}catch(e){}}
+      else if(r.needSetup){$("claimmsg").textContent="Almost there: finish your Stripe sign-up.";startClaim(d.id,d.gid,q.get("acct"))}
+      else $("claimmsg").textContent=r.error||"Couldn't pay out."}
+    catch(e){$("claimmsg").textContent="Couldn't pay out. Try again."}
+    return;
+  }
+  const id=q.get("paid");
   if(!id)return;
   try{const d=JSON.parse(sessionStorage.getItem("gb")||"null");if(d){DRAFT.forEach((i,k)=>$(i).value=d.f[k]);Object.assign(S,d.S)}}catch(e){}
-  try{const v=await (await fetch("/api/verify?id="+encodeURIComponent(id))).json();
-    if(v.paid){S.ps=id;S.pa=v.amount;$("paid").textContent="✓ Paid $"+v.amount.toFixed(2)+". Now wrap your gift below."}
-    else $("paid").textContent="That payment wasn't completed."}catch(e){}
+  try{
+    const gid=Array.from(crypto.getRandomValues(new Uint8Array(12)),x=>x.toString(16).padStart(2,"0")).join("");
+    const c=await (await fetch("/api/claim",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id,gid})})).json();
+    if(c.ok){S.ps=id;S.pa=c.amount;S.gid=gid;$("paid").textContent="✓ Paid $"+c.amount.toFixed(2)+". Now wrap your gift below."}
+    else $("paid").textContent=c.error||"That payment wasn't completed."
+  }catch(e){$("paid").textContent="Couldn't check that payment."}
   history.replaceState(null,"",location.pathname);render();
 })();
 render();
