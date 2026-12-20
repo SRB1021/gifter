@@ -78,6 +78,13 @@ textarea{min-height:110px;resize:vertical}
     <label for="pic">Photo (optional)</label>
     <input id="pic" type="file" accept="image/*">
     <button type="button" class="chip small hidden" id="rmpic">Remove photo</button>
+    <div class="money hidden" id="payin">
+      <label style="margin-top:0">💳 Pay here with card, Apple Pay or Google Pay</label>
+      <label for="pamt">Amount (USD, $1 to $1000)</label><input id="pamt" type="number" min="1" max="1000" step="0.01" placeholder="25">
+      <button type="button" class="btn" id="paynow">Pay securely with Stripe</button>
+      <p class="hint" id="paid"></p>
+      <p class="hint">Checkout runs on Stripe, so Giftbox never sees your card. The money goes to this site's Stripe account, so whoever runs it has to pass it on to your friend. After paying you come back here and the gift shows “Paid ✓”.</p>
+    </div>
     <div class="money">
       <label for="svc" style="margin-top:0">💵 Send money (optional)</label>
       <select id="svc"><optgroup label="Pay by username"><option value="paypal">PayPal</option><option value="venmo">Venmo</option><option value="cash">Cash App</option></optgroup><optgroup label="Open their site or app"><option value="apple">Apple Pay (Apple Cash)</option><option value="visa">Visa</option></optgroup><optgroup label="Digital gift cards"><option value="gamazon">Amazon e-gift card</option><option value="gapple">Apple gift card</option><option value="gvisa">Visa e-gift card</option></optgroup></select>
@@ -119,7 +126,7 @@ textarea{min-height:110px;resize:vertical}
 const OCC=[["🎂","Happy birthday"],["🎄","Happy holidays"],["💖","Thinking of you"],["🎉","Congratulations"],["🙏","Thank you"]];
 const COLS=["#e8465f","#7b5cf0","#1e9e8a","#f08a24","#2b6cb0"];
 const VS=["☕ A coffee on me","🍽️ Dinner on me","🎬 Movie night","💵 An amount","✨ Something custom"];
-const S={occ:0,col:0,v:0,p:""};
+const S={occ:0,col:0,v:0,p:"",ps:"",pa:0};
 const $=id=>document.getElementById(id);
 const esc=s=>s.replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 
@@ -154,9 +161,9 @@ function giftHTML(g,note){
     <div class="emoji">${g.e}</div><h2>${esc(g.o)}</h2>${g.p&&/^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(g.p)?`<img class="pic" alt="Gift photo" src="${g.p}">`:""}
     <div class="to">${g.t?"For "+esc(g.t):""}${g.f?" · from "+esc(g.f):""}</div>
     <div class="note">${note}</div>
-    <div class="voucher">GIFT VOUCHER<b>${esc(g.v)}</b></div>${moneyOK(g.s)?`<div class="voucher" style="margin-top:10px">MONEY GIFT<b>$${Number(g.s.a).toFixed(2)}</b>${g.s.v[0]==="g"?"bought as":"sent via"} ${SVC[g.s.v]}</div>`:""}</div>`;
+    <div class="voucher">GIFT VOUCHER<b>${esc(g.v)}</b></div>${g.ps?`<div class="voucher" style="margin-top:10px">PAID IN GIFTBOX<b>$${Number(g.pa).toFixed(2)}</b><span class="ver" data-id="${esc(String(g.ps))}">checking payment…</span></div>`:""}${moneyOK(g.s)?`<div class="voucher" style="margin-top:10px">MONEY GIFT<b>$${Number(g.s.a).toFixed(2)}</b>${g.s.v[0]==="g"?"bought as":"sent via"} ${SVC[g.s.v]}</div>`:""}</div>`;
 }
-function cur(){return{e:OCC[S.occ][0],o:OCC[S.occ][1],c:COLS[S.col],t:$("to").value.trim(),f:$("from").value.trim(),v:voucherText(),m:$("msg").value,p:S.p,s:($('mention').checked&&moneyLink())?{v:$('svc').value,a:parseFloat($('amt').value).toFixed(2)}:null}}
+function cur(){return{e:OCC[S.occ][0],o:OCC[S.occ][1],c:COLS[S.col],t:$("to").value.trim(),f:$("from").value.trim(),v:voucherText(),m:$("msg").value,p:S.p,ps:S.ps,pa:S.pa,s:($('mention').checked&&moneyLink())?{v:$('svc').value,a:parseFloat($('amt').value).toFixed(2)}:null}}
 function render(){
   chips($("occ"),OCC,"occ",x=>x[0]+" "+x[1]);
   chips($("cols"),COLS,"col");
@@ -209,12 +216,37 @@ $("box").onclick=()=>{
     $("unwrap").classList.add("hidden");
     const r=$("reveal");r.classList.remove("hidden");
     r.innerHTML=giftHTML(opened,esc(opened.m||"")||"🎁")+'<button class="btn alt" id="again">Open another</button>';
-    r.firstElementChild.classList.add("pop");
+    r.firstElementChild.classList.add("pop");verifyAll(r);
     const g=r.firstElementChild;
     for(let i=0;i<30;i++){const c=document.createElement("span");c.className="conf";c.textContent=["🎉","✨","🎊","💖"][i%4];c.style.left=Math.random()*100+"%";c.style.animationDelay=Math.random()*.8+"s";g.appendChild(c)}
     $("again").onclick=()=>{r.classList.add("hidden");$("paste").classList.remove("hidden");$("in").value=""};
   },550);
 };
+function verifyAll(root){
+  root.querySelectorAll(".ver").forEach(el=>{
+    fetch("/api/verify?id="+encodeURIComponent(el.dataset.id)).then(r=>r.json()).then(d=>{el.textContent=d.paid?"✓ payment verified":"⚠ couldn't verify this payment"}).catch(()=>{el.textContent="⚠ couldn't verify this payment"});
+  });
+}
+const DRAFT=["to","from","msg","cv"];
+$("paynow").onclick=async()=>{
+  const a=parseFloat($("pamt").value);
+  if(!(a>=1&&a<=1000)){$("paid").textContent="Enter an amount from $1 to $1000.";return}
+  try{sessionStorage.setItem("gb",JSON.stringify({f:DRAFT.map(i=>$(i).value),S}))}catch(e){}
+  $("paynow").disabled=true;
+  try{const r=await fetch("/api/checkout",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({amount:a})});
+    const d=await r.json();if(!d.url)throw 0;location.href=d.url}
+  catch(e){$("paid").textContent="Couldn't start checkout. Try again.";$("paynow").disabled=false}
+};
+(async function(){
+  try{const c=await (await fetch("/api/config")).json();if(c.payments)$("payin").classList.remove("hidden")}catch(e){}
+  const id=new URLSearchParams(location.search).get("paid");
+  if(!id)return;
+  try{const d=JSON.parse(sessionStorage.getItem("gb")||"null");if(d){DRAFT.forEach((i,k)=>$(i).value=d.f[k]);Object.assign(S,d.S)}}catch(e){}
+  try{const v=await (await fetch("/api/verify?id="+encodeURIComponent(id))).json();
+    if(v.paid){S.ps=id;S.pa=v.amount;$("paid").textContent="✓ Paid $"+v.amount.toFixed(2)+". Now wrap your gift below."}
+    else $("paid").textContent="That payment wasn't completed."}catch(e){}
+  history.replaceState(null,"",location.pathname);render();
+})();
 render();
 </script>
 </body>
