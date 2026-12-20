@@ -25,6 +25,11 @@ textarea{min-height:110px;resize:vertical}
 .row{display:flex;gap:10px;flex-wrap:wrap}
 .chip{border:1px solid var(--line);background:#fff;border-radius:12px;padding:8px 12px;cursor:pointer;font-size:14px;color:var(--ink)}
 .chip.on{border-color:var(--a);background:#fff0f2;font-weight:600}
+.wheelrow{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+#wheel{position:relative;width:130px;height:130px;border-radius:50%;cursor:crosshair;touch-action:none;background:conic-gradient(from 0deg,hsl(0,75%,50%),hsl(60,75%,50%),hsl(120,75%,50%),hsl(180,75%,50%),hsl(240,75%,50%),hsl(300,75%,50%),hsl(360,75%,50%));box-shadow:0 0 0 1px var(--line)}
+#wheel::after{content:"";position:absolute;inset:34px;border-radius:50%;background:var(--card)}
+#knob{position:absolute;width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 2px var(--ink);z-index:2;pointer-events:none}
+#chosen{width:46px;height:46px;border-radius:50%;box-shadow:0 0 0 1px var(--line);margin-bottom:8px}
 .swatch{width:36px;height:36px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 1px var(--line);cursor:pointer;padding:0}
 .swatch.on{box-shadow:0 0 0 2px var(--ink)}
 .btn{background:var(--a);color:#fff;border:0;border-radius:12px;padding:12px 18px;font:inherit;font-weight:600;cursor:pointer;margin-top:16px}
@@ -71,7 +76,10 @@ textarea{min-height:110px;resize:vertical}
     <label>Occasion</label>
     <div class="row" id="occ"></div>
     <label>Colour</label>
-    <div class="row" id="cols"></div>
+    <div class="wheelrow">
+      <div id="wheel" aria-label="Colour wheel: tap or drag to choose a colour"><div id="knob"></div></div>
+      <div><div id="chosen"></div><label for="lt" style="margin-top:0">Lighter / darker</label><input id="lt" type="range" min="25" max="60" value="50" style="width:150px"></div>
+    </div>
     <label>Gift voucher</label>
     <div class="row" id="vs"></div>
     <div id="custom" class="hidden"><label for="cv">Your voucher</label><input id="cv" placeholder="Dinner at my place" maxlength="60"></div>
@@ -119,24 +127,25 @@ textarea{min-height:110px;resize:vertical}
 </main>
 
 <script>
-const OCC=[["🎂","Happy birthday"],["🎄","Happy holidays"],["💖","Thinking of you"],["🎉","Congratulations"],["🙏","Thank you"]];
-const COLS=["#e8465f","#7b5cf0","#1e9e8a","#f08a24","#2b6cb0"];
-const VS=["☕ A coffee on me","🍽️ Dinner on me","🎬 Movie night","💵 An amount","✨ Something custom"];
-const S={occ:0,col:0,v:0,p:""};
+const OCC=[["🎂","Happy birthday"],["🎄","Happy holidays"],["💖","Thinking of you"],["🎉","Congratulations"],["🙏","Thank you"],["💍","Happy anniversary"],["❤️","Happy Valentine's Day"],["🌷","Happy Mother's Day"],["👔","Happy Father's Day"],["🎓","Congratulations, graduate"],["👶","Welcome, little one"],["💒","Happy wedding"],["🏡","Happy housewarming"],["🤒","Get well soon"],["🍀","Good luck"],["🥂","Happy New Year"],["🕎","Happy Hanukkah"],["🪔","Happy Diwali"],["🌙","Eid Mubarak"],["🧧","Happy Lunar New Year"],["🐣","Happy Easter"],["🦃","Happy Thanksgiving"],["🎃","Happy Halloween"],["🏖️","Happy retirement"],["💐","I'm sorry"],["🌟","Just because"]];
+const VS=["☕ A coffee on me","🍽️ Dinner on me","🎬 Movie night","🍕 Pizza night","🍦 Ice cream date","🥞 Breakfast in bed","🧖 A spa day","📚 A new book","🎮 A video game","🎵 A concert night","🌹 Flowers","🍰 A homemade cake","🤗 A big hug","🚗 A day trip","🛍️ A shopping trip","🧹 A free chore day","📞 A long phone call","💵 An amount","✨ Something custom"];
+const AMT=VS.length-2,CUSTOM=VS.length-1;
+const S={occ:0,v:0,p:"",hue:350,lt:50};
+function hsl2hex(h,sat,l){sat/=100;l/=100;const k=n=>(n+h/30)%12,a=sat*Math.min(l,1-l),f=n=>l-a*Math.max(-1,Math.min(k(n)-3,Math.min(9-k(n),1)));return "#"+[f(0),f(8),f(4)].map(x=>Math.round(x*255).toString(16).padStart(2,"0")).join("")}
+const colour=()=>hsl2hex(S.hue,75,S.lt);
 const $=id=>document.getElementById(id);
 const esc=s=>s.replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 
 function chips(el,arr,key,fmt){
   el.innerHTML="";
   arr.forEach((x,i)=>{const b=document.createElement("button");b.type="button";
-    if(key==="col"){b.className="swatch"+(S.col===i?" on":"");b.style.background=x;b.setAttribute("aria-label","colour "+(i+1))}
-    else{b.className="chip"+(S[key]===i?" on":"");b.textContent=fmt(x)}
+    b.className="chip"+(S[key]===i?" on":"");b.textContent=fmt(x);
     b.onclick=()=>{S[key]=i;render()};el.appendChild(b)});
 }
 function voucherText(){
   const v=S.v,c=$("cv").value.trim();
-  if(v===3) return c?("An amount: "+c):"A little something";
-  if(v===4) return c||"A surprise";
+  if(v===AMT) return c?("An amount: "+c):"A little something";
+  if(v===CUSTOM) return c||"A surprise";
   return VS[v].slice(3);
 }
 const BRANDS={amazon:["Amazon","https://www.amazon.com/gift-cards"],apple:["Apple","https://www.apple.com/shop/gift-cards"],google:["Google Play","https://play.google.com/store/giftcards"],starbucks:["Starbucks","https://www.starbucks.com/gift"],visa:["Visa","https://usa.visa.com/pay-with-visa/find-a-card/prepaid-cards.html"]};
@@ -153,19 +162,20 @@ function cardHTML(k){
 }
 
 function giftHTML(g,note){
+  if(!/^#[0-9a-fA-F]{6}$/.test(String(g.c)))g={...g,c:"#e8465f"};
   return `<div class="gift" style="background:linear-gradient(135deg,${g.c},${g.c}cc)">
     <div class="emoji">${g.e}</div><h2>${esc(g.o)}</h2>${g.p&&/^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(g.p)?`<img class="pic" alt="Gift photo" src="${g.p}">`:""}
     <div class="to">${g.t?"For "+esc(g.t):""}${g.f?" · from "+esc(g.f):""}</div>
     <div class="note">${note}</div>
     <div class="voucher">GIFT VOUCHER<b>${esc(g.v)}</b></div>${cardHTML(g.k)}</div>`;
 }
-function cur(){return{e:OCC[S.occ][0],o:OCC[S.occ][1],c:COLS[S.col],t:$("to").value.trim(),f:$("from").value.trim(),v:voucherText(),m:$("msg").value,p:S.p,k:cardData()}}
+function cur(){return{e:OCC[S.occ][0],o:OCC[S.occ][1],c:colour(),t:$("to").value.trim(),f:$("from").value.trim(),v:voucherText(),m:$("msg").value,p:S.p,k:cardData()}}
 function render(){
   chips($("occ"),OCC,"occ",x=>x[0]+" "+x[1]);
-  chips($("cols"),COLS,"col");
+  $("chosen").style.background=colour();$("knob").style.left=(65+43*Math.sin(S.hue*Math.PI/180))+"px";$("knob").style.top=(65-43*Math.cos(S.hue*Math.PI/180))+"px";
   chips($("vs"),VS,"v",x=>x);
-  $("custom").classList.toggle("hidden",S.v<3);
-  $("cv").placeholder=S.v===3?"$25":"Dinner at my place";
+  $("custom").classList.toggle("hidden",S.v<AMT);
+  $("cv").placeholder=S.v===AMT?"$25":"Dinner at my place";
   const g=cur();
   $("prev").innerHTML=giftHTML(g,esc(g.m)||"<span style='color:#aaa'>Your note will appear here…</span>");
 }
@@ -215,6 +225,13 @@ $("box").onclick=()=>{
     $("again").onclick=()=>{r.classList.add("hidden");$("paste").classList.remove("hidden");$("in").value=""};
   },550);
 };
+const wheel=$("wheel");
+function pick(e){const q=wheel.getBoundingClientRect(),x=e.clientX-q.left-q.width/2,y=e.clientY-q.top-q.height/2;S.hue=Math.round((Math.atan2(x,-y)*180/Math.PI+360)%360);render()}
+let drag=false;
+wheel.addEventListener("pointerdown",e=>{drag=true;wheel.setPointerCapture(e.pointerId);pick(e)});
+wheel.addEventListener("pointermove",e=>{if(drag)pick(e)});
+wheel.addEventListener("pointerup",()=>{drag=false});
+$("lt").addEventListener("input",e=>{S.lt=+e.target.value;render()});
 $("usecard").onchange=()=>{$("cardbox").classList.toggle("hidden",!$("usecard").checked);render()};
 $("brand").addEventListener("input",()=>{$("buy").href=BRANDS[$("brand").value][1]});
 render();
