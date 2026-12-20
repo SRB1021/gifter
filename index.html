@@ -49,6 +49,11 @@ textarea{min-height:110px;resize:vertical}
 .conf{position:absolute;top:-20px;font-size:20px;animation:fall 2.2s linear forwards}
 @keyframes fall{to{transform:translateY(520px) rotate(360deg);opacity:.2}}
 .gift .pic{width:100%;max-height:260px;object-fit:cover;border-radius:12px;margin-top:14px;display:block}
+.money{border:1px solid var(--line);border-radius:12px;padding:14px;margin-top:14px;background:#f4fbf7}
+.money a.btn{display:inline-block;text-decoration:none;margin-top:10px}
+.money a.off{opacity:.5;pointer-events:none}
+.money .chk{display:flex;gap:8px;align-items:center;font-weight:400;margin-top:10px}
+.money .chk input{width:auto}
 .hidden{display:none}
 .small{padding:6px 10px;font-size:13px;margin-top:8px}
 </style>
@@ -73,6 +78,15 @@ textarea{min-height:110px;resize:vertical}
     <label for="pic">Photo (optional)</label>
     <input id="pic" type="file" accept="image/*">
     <button type="button" class="chip small hidden" id="rmpic">Remove photo</button>
+    <div class="money">
+      <label for="svc" style="margin-top:0">💵 Send money (optional)</label>
+      <select id="svc"><optgroup label="Pay by username"><option value="paypal">PayPal</option><option value="venmo">Venmo</option><option value="cash">Cash App</option></optgroup><optgroup label="Open their site or app"><option value="apple">Apple Pay (Apple Cash)</option><option value="visa">Visa</option></optgroup><optgroup label="Digital gift cards"><option value="gamazon">Amazon e-gift card</option><option value="gapple">Apple gift card</option><option value="gvisa">Visa e-gift card</option></optgroup></select>
+      <div id="hdw"><label for="hd">Their username on that app</label><input id="hd" placeholder="samsmith" maxlength="40" autocomplete="off"></div>
+      <label for="amt">Amount (USD)</label><input id="amt" type="number" min="1" max="10000" step="0.01" placeholder="25">
+      <label class="chk"><input id="mention" type="checkbox" checked> Show “money sent” on the gift</label>
+      <a class="btn off" id="pay" target="_blank" rel="noopener">Open payment page</a>
+      <p class="hint">Money moves only through that app or store, with your own account. Giftbox never touches it. The button opens their official page; Apple Pay and Visa have no pre-filled link, so you finish there (for Apple Cash, send in Messages). The gift just shows what you say you sent, so pay first, then copy your code. For gift cards, the store emails the card to the person; add its code to your note only if you want to.</p>
+    </div>
     <label for="msg">Your note</label>
     <textarea id="msg" maxlength="600" placeholder="Write something kind…"></textarea>
   </div>
@@ -122,14 +136,27 @@ function voucherText(){
   if(v===4) return c||"A surprise";
   return VS[v].slice(3);
 }
+const SVC={paypal:"PayPal",venmo:"Venmo",cash:"Cash App",apple:"Apple Pay",visa:"Visa",gamazon:"an Amazon e-gift card",gapple:"an Apple gift card",gvisa:"a Visa e-gift card"};
+const PAGES={apple:"https://www.apple.com/apple-cash/",visa:"https://usa.visa.com/",gamazon:"https://www.amazon.com/gift-cards",gapple:"https://www.apple.com/shop/gift-cards",gvisa:"https://usa.visa.com/pay-with-visa/find-a-card/prepaid-cards.html"};
+const USER=["paypal","venmo","cash"];
+const moneyOK=s=>!!s&&s.v in SVC&&Number(s.a)>=1&&Number(s.a)<=10000;
+function moneyLink(){
+  const h=$("hd").value.trim().replace(/^[@$]/,""),a=parseFloat($("amt").value),v=$("svc").value;
+  $("hdw").classList.toggle("hidden",!USER.includes(v));
+  if(!(a>=1&&a<=10000))return "";
+  if(!USER.includes(v))return PAGES[v];
+  if(!/^[A-Za-z0-9._-]{1,40}$/.test(h))return "";
+  const n=a.toFixed(2);
+  return v==="paypal"?`https://paypal.me/${h}/${n}USD`:v==="cash"?`https://cash.app/$${h}/${n}`:`https://venmo.com/${h}?txn=pay&amount=${n}`;
+}
 function giftHTML(g,note){
   return `<div class="gift" style="background:linear-gradient(135deg,${g.c},${g.c}cc)">
     <div class="emoji">${g.e}</div><h2>${esc(g.o)}</h2>${g.p&&/^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(g.p)?`<img class="pic" alt="Gift photo" src="${g.p}">`:""}
     <div class="to">${g.t?"For "+esc(g.t):""}${g.f?" · from "+esc(g.f):""}</div>
     <div class="note">${note}</div>
-    <div class="voucher">GIFT VOUCHER<b>${esc(g.v)}</b></div></div>`;
+    <div class="voucher">GIFT VOUCHER<b>${esc(g.v)}</b></div>${moneyOK(g.s)?`<div class="voucher" style="margin-top:10px">MONEY GIFT<b>$${Number(g.s.a).toFixed(2)}</b>${g.s.v[0]==="g"?"bought as":"sent via"} ${SVC[g.s.v]}</div>`:""}</div>`;
 }
-function cur(){return{e:OCC[S.occ][0],o:OCC[S.occ][1],c:COLS[S.col],t:$("to").value.trim(),f:$("from").value.trim(),v:voucherText(),m:$("msg").value,p:S.p}}
+function cur(){return{e:OCC[S.occ][0],o:OCC[S.occ][1],c:COLS[S.col],t:$("to").value.trim(),f:$("from").value.trim(),v:voucherText(),m:$("msg").value,p:S.p,s:($('mention').checked&&moneyLink())?{v:$('svc').value,a:parseFloat($('amt').value).toFixed(2)}:null}}
 function render(){
   chips($("occ"),OCC,"occ",x=>x[0]+" "+x[1]);
   chips($("cols"),COLS,"col");
@@ -139,6 +166,9 @@ function render(){
   const g=cur();
   $("prev").innerHTML=giftHTML(g,esc(g.m)||"<span style='color:#aaa'>Your note will appear here…</span>");
 }
+function upPay(){const l=moneyLink(),a=$("pay");a.classList.toggle("off",!l);if(l)a.href=l;else a.removeAttribute("href")}
+["svc","hd","amt","mention"].forEach(i=>$(i).addEventListener("input",()=>{upPay();render()}));
+upPay();
 ["to","from","msg","cv"].forEach(i=>$(i).addEventListener("input",render));
 
 $("pic").onchange=e=>{
